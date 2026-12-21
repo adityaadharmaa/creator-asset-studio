@@ -16,21 +16,24 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_ISLAND_CONFIG,
-  DEFAULT_MARKERS,
   GRID_COLS,
   GRID_ROWS,
+  IslandCount,
   IslandGeneratorConfig,
-  IslandTopologyId,
+  IslandModeId,
   MapMarker,
   MapProp,
   MarkerType,
+  MINIMAP_POS_OPTIONS,
+  MinimapPosition,
+  MODE_OPTIONS,
   PROP_DEFS,
   PropId,
   TERRAIN_DEFS,
   TerrainId,
-  TOPOLOGY_OPTIONS,
 } from '@/types/seratus-dunia-island';
 import {
+  generateDefaultMarkers,
   generateIslandTerrain,
   populateIslandProps,
   renderIslandFullCanvas,
@@ -46,7 +49,11 @@ export default function IslandGeneratorTab() {
   const [props, setProps] = useState<MapProp[]>(() =>
     populateIslandProps(generateIslandTerrain(DEFAULT_ISLAND_CONFIG), DEFAULT_ISLAND_CONFIG)
   );
-  const [markers, setMarkers] = useState<MapMarker[]>(DEFAULT_MARKERS);
+  const [markers, setMarkers] = useState<MapMarker[]>(() => {
+    const t = generateIslandTerrain(DEFAULT_ISLAND_CONFIG);
+    const p = populateIslandProps(t, DEFAULT_ISLAND_CONFIG);
+    return generateDefaultMarkers(t, p, DEFAULT_ISLAND_CONFIG);
+  });
 
   const [history, setHistory] = useState<{ terrain: TerrainId[][]; props: MapProp[] }[]>([]);
   const [brushCat, setBrushCat] = useState<BrushCategory>('prop');
@@ -56,7 +63,8 @@ export default function IslandGeneratorTab() {
   const [activeMarkerType, setActiveMarkerType] = useState<MarkerType>('bagas_spot');
 
   const [showGrid, setShowGrid] = useState<boolean>(false);
-  const [cleanPngExport, setCleanPngExport] = useState<boolean>(true);
+  const [includeMarkersInPng, setIncludeMarkersInPng] = useState<boolean>(false);
+  const [includeMinimapInPng, setIncludeMinimapInPng] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -68,17 +76,19 @@ export default function IslandGeneratorTab() {
     renderIslandFullCanvas(canvas, terrain, props, markers, {
       showGrid,
       showClouds: config.showClouds,
-      showMinimap: config.showMinimap,
+      minimapPosition: config.minimapPosition,
       outputScale: 1,
     });
-  }, [terrain, props, markers, showGrid, config.showClouds, config.showMinimap]);
+  }, [terrain, props, markers, showGrid, config.showClouds, config.minimapPosition]);
 
   const regenerateAll = (nextCfg: IslandGeneratorConfig) => {
     setConfig(nextCfg);
     setHistory([]);
     const nextTerrain = generateIslandTerrain(nextCfg);
+    const nextProps = populateIslandProps(nextTerrain, nextCfg);
     setTerrain(nextTerrain);
-    setProps(populateIslandProps(nextTerrain, nextCfg));
+    setProps(nextProps);
+    setMarkers(generateDefaultMarkers(nextTerrain, nextProps, nextCfg));
   };
 
   const handleRandomSeed = () => {
@@ -88,7 +98,8 @@ export default function IslandGeneratorTab() {
 
   const handleAutoRepopulateProps = () => {
     pushUndo();
-    setProps(populateIslandProps(terrain, config));
+    const nextProps = populateIslandProps(terrain, config);
+    setProps(nextProps);
   };
 
   const pushUndo = () => {
@@ -156,6 +167,7 @@ export default function IslandGeneratorTab() {
       const labelMap: Record<MarkerType, string> = {
         faction_a: 'Faksi A',
         faction_b: 'Faksi B',
+        faction_c: 'Faksi C',
         bagas_spot: 'Bagas',
       };
       setMarkers((prev) => [
@@ -194,7 +206,9 @@ export default function IslandGeneratorTab() {
         assetType: '16bit-island-world-hd',
         mapName: config.mapName,
         seed: config.seed,
-        topology: config.topology,
+        islandCount: config.islandCount,
+        generationMode: config.mode,
+        minimapPosition: config.minimapPosition,
         gridCols: GRID_COLS,
         gridRows: GRID_ROWS,
         nativePixelResolution: { width: 640, height: 360 },
@@ -211,16 +225,15 @@ export default function IslandGeneratorTab() {
 
   const handleDownloadPng = () => {
     const out = document.createElement('canvas');
-    // outputScale: 3 -> 640x360 * 3 = 1920x1080 Full HD tajam!
     renderIslandFullCanvas(
       out,
       terrain,
       props,
-      cleanPngExport ? [] : markers,
+      includeMarkersInPng ? markers : [],
       {
         showGrid: false,
         showClouds: config.showClouds,
-        showMinimap: !cleanPngExport && config.showMinimap,
+        minimapPosition: includeMinimapInPng ? config.minimapPosition : 'hidden',
         outputScale: 3,
       }
     );
@@ -229,7 +242,7 @@ export default function IslandGeneratorTab() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${config.mapName || 'pulau'}_1920x1080.png`;
+      a.download = `${config.mapName || 'pulau'}_${config.islandCount}pulau_1080p.png`;
       a.click();
       URL.revokeObjectURL(url);
     }, 'image/png');
@@ -240,7 +253,7 @@ export default function IslandGeneratorTab() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${config.mapName || 'pulau'}_world.json`;
+    a.download = `${config.mapName || 'pulau'}_${config.islandCount}pulau.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -253,6 +266,7 @@ export default function IslandGeneratorTab() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      {/* PANEL KIRI: Jumlah Pulau (1/2/3), Seed vs Template, Parameter & Minimap */}
       <section className="lg:col-span-3 bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-4 h-fit">
         <div>
           <label className="text-xs font-medium text-zinc-400 block mb-1">
@@ -266,9 +280,32 @@ export default function IslandGeneratorTab() {
           />
         </div>
 
+        {/* Pilihan Jumlah Pulau: 1 Pulau, 2 Pulau, atau 3 Pulau */}
+        <div>
+          <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400 block mb-1.5">
+            Jumlah Pulau Simulasi
+          </label>
+          <div className="grid grid-cols-3 gap-1.5">
+            {([1, 2, 3] as IslandCount[]).map((cnt) => (
+              <button
+                key={cnt}
+                onClick={() => regenerateAll({ ...config, islandCount: cnt })}
+                className={`py-2 px-2 rounded-xl text-xs font-semibold border transition ${
+                  config.islandCount === cnt
+                    ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                    : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                }`}
+              >
+                {cnt} Pulau
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Seed Dunia */}
         <div>
           <label className="text-xs font-medium text-zinc-400 block mb-1">
-            Seed Dunia
+            Seed Dunia (Acak Bentuk Pulau)
           </label>
           <div className="flex items-center gap-1.5">
             <input
@@ -281,7 +318,7 @@ export default function IslandGeneratorTab() {
             />
             <button
               onClick={handleRandomSeed}
-              title="Acak Pulau & Isi Baru"
+              title="Acak Seed Pulau Baru"
               className="p-2 bg-amber-500 hover:bg-amber-400 text-zinc-950 rounded-xl transition shrink-0"
             >
               <Shuffle className="w-4 h-4" />
@@ -289,22 +326,23 @@ export default function IslandGeneratorTab() {
           </div>
         </div>
 
+        {/* Mode Seed Alami vs Template Bentuk */}
         <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
-            Bentuk Pulau
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+            Generator / Template Bentuk
           </h2>
           <div className="space-y-1.5">
-            {TOPOLOGY_OPTIONS.map((item) => (
+            {MODE_OPTIONS.map((item) => (
               <button
                 key={item.id}
                 onClick={() =>
                   regenerateAll({
                     ...config,
-                    topology: item.id as IslandTopologyId,
+                    mode: item.id as IslandModeId,
                   })
                 }
                 className={`w-full text-left px-3 py-2 rounded-xl text-xs border transition ${
-                  config.topology === item.id
+                  config.mode === item.id
                     ? 'bg-amber-500/15 border-amber-400 text-amber-300'
                     : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'
                 }`}
@@ -316,6 +354,31 @@ export default function IslandGeneratorTab() {
           </div>
         </div>
 
+        {/* Posisi Minimap */}
+        <div className="pt-2 border-t border-zinc-800">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+            Posisi Minimap
+          </h2>
+          <div className="grid grid-cols-3 gap-1.5">
+            {MINIMAP_POS_OPTIONS.map((pos) => (
+              <button
+                key={pos.id}
+                onClick={() =>
+                  setConfig((p) => ({ ...p, minimapPosition: pos.id as MinimapPosition }))
+                }
+                className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border transition ${
+                  config.minimapPosition === pos.id
+                    ? 'bg-amber-500/15 border-amber-400 text-amber-300'
+                    : 'bg-zinc-950 border-zinc-800 text-zinc-400'
+                }`}
+              >
+                {pos.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Parameter Alam & Populasi */}
         <div className="space-y-3 pt-2 border-t border-zinc-800">
           <div>
             <div className="flex justify-between text-xs mb-1">
@@ -326,8 +389,8 @@ export default function IslandGeneratorTab() {
             </div>
             <input
               type="range"
-              min={0.28}
-              max={0.56}
+              min={0.3}
+              max={0.55}
               step={0.02}
               value={config.seaLevel}
               onChange={(e) =>
@@ -339,7 +402,7 @@ export default function IslandGeneratorTab() {
 
           <div>
             <div className="flex justify-between text-xs mb-1">
-              <span className="text-zinc-400">Kepadatan Hutan & Pohon</span>
+              <span className="text-zinc-400">Kepadatan Hutan</span>
               <span className="font-mono text-zinc-200">
                 {Math.round(config.forestDensity * 100)}%
               </span>
@@ -368,38 +431,26 @@ export default function IslandGeneratorTab() {
             Isi Ulang Pohon & Desa Otomatis
           </button>
 
-          <div className="space-y-1.5 pt-1">
-            <label className="flex items-center justify-between text-xs text-zinc-300 cursor-pointer">
-              <span>Awan Tipis Melayang</span>
-              <input
-                type="checkbox"
-                checked={config.showClouds}
-                onChange={(e) =>
-                  setConfig((p) => ({ ...p, showClouds: e.target.checked }))
-                }
-                className="accent-amber-400 w-4 h-4"
-              />
-            </label>
-            <label className="flex items-center justify-between text-xs text-zinc-300 cursor-pointer">
-              <span>Preview Minimap Pojok</span>
-              <input
-                type="checkbox"
-                checked={config.showMinimap}
-                onChange={(e) =>
-                  setConfig((p) => ({ ...p, showMinimap: e.target.checked }))
-                }
-                className="accent-amber-400 w-4 h-4"
-              />
-            </label>
-          </div>
+          <label className="flex items-center justify-between text-xs text-zinc-300 cursor-pointer">
+            <span>Awan Tipis Melayang</span>
+            <input
+              type="checkbox"
+              checked={config.showClouds}
+              onChange={(e) =>
+                setConfig((p) => ({ ...p, showClouds: e.target.checked }))
+              }
+              className="accent-amber-400 w-4 h-4"
+            />
+          </label>
         </div>
       </section>
 
+      {/* PANEL TENGAH: Canvas Preview & Export */}
       <section className="lg:col-span-6 flex flex-col gap-3">
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-2.5 space-y-2">
           <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 px-1">
             <span>
-              640×360 NATIVE 16-BIT • {props.length} OBJEK
+              {config.islandCount} PULAU • SEED #{config.seed} • {props.length} OBJEK
             </span>
             <button
               onClick={() => setShowGrid((g) => !g)}
@@ -429,18 +480,31 @@ export default function IslandGeneratorTab() {
           </div>
         </div>
 
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
-          <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={cleanPngExport}
-              onChange={(e) => setCleanPngExport(e.target.checked)}
-              className="accent-amber-400 w-4 h-4"
-            />
-            <span>PNG Bersih (Tanpa Pin & Minimap)</span>
-          </label>
+        {/* Export Controls */}
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-300">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeMinimapInPng}
+                onChange={(e) => setIncludeMinimapInPng(e.target.checked)}
+                className="accent-amber-400 w-4 h-4"
+              />
+              <span>Bake Minimap di PNG</span>
+            </label>
 
-          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeMarkersInPng}
+                onChange={(e) => setIncludeMarkersInPng(e.target.checked)}
+                className="accent-amber-400 w-4 h-4"
+              />
+              <span>Bake Label Pin di PNG</span>
+            </label>
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
             <button
               onClick={handleCopyJson}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-100"
@@ -450,7 +514,7 @@ export default function IslandGeneratorTab() {
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
-              {copied ? 'Tersalin' : 'JSON'}
+              {copied ? 'Tersalin' : 'Copy JSON'}
             </button>
 
             <button
@@ -472,6 +536,7 @@ export default function IslandGeneratorTab() {
         </div>
       </section>
 
+      {/* PANEL KANAN: Alat Editor Peta Manual */}
       <section className="lg:col-span-3 bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-4 h-fit">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
@@ -605,8 +670,9 @@ export default function IslandGeneratorTab() {
           <div className="space-y-1.5">
             {(
               [
-                { type: 'faction_a', label: 'Spawn Faksi A', dot: 'bg-blue-500' },
-                { type: 'faction_b', label: 'Spawn Faksi B', dot: 'bg-red-500' },
+                { type: 'faction_a', label: 'Spawn Faksi A (Pulau 1)', dot: 'bg-blue-500' },
+                { type: 'faction_b', label: 'Spawn Faksi B (Pulau 2)', dot: 'bg-red-500' },
+                { type: 'faction_c', label: 'Spawn Faksi C (Pulau 3)', dot: 'bg-purple-500' },
                 { type: 'bagas_spot', label: 'Titik Proyek Bagas', dot: 'bg-amber-500' },
               ] as { type: MarkerType; label: string; dot: string }[]
             ).map((item) => (

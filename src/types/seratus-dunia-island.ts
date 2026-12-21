@@ -14,14 +14,22 @@ export type PropId =
   | 'boulder'
   | 'fish';
 
-export type IslandTopologyId =
-  | 'horseshoe_lagoon'
-  | 'single_island'
-  | 'river_split'
-  | 'twin_horseshoe'
-  | 'archipelago';
+export type IslandCount = 1 | 2 | 3;
 
-export type MarkerType = 'faction_a' | 'faction_b' | 'bagas_spot';
+export type IslandModeId =
+  | 'procedural_seed'
+  | 'template_lagoon'
+  | 'template_river_split'
+  | 'template_archipelago';
+
+export type MinimapPosition =
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'top-right'
+  | 'top-left'
+  | 'hidden';
+
+export type MarkerType = 'faction_a' | 'faction_b' | 'faction_c' | 'bagas_spot';
 
 export interface MapProp {
   id: string;
@@ -41,11 +49,12 @@ export interface MapMarker {
 export interface IslandGeneratorConfig {
   mapName: string;
   seed: number;
-  topology: IslandTopologyId;
+  islandCount: IslandCount;
+  mode: IslandModeId;
   seaLevel: number;
   forestDensity: number;
   showClouds: boolean;
-  showMinimap: boolean;
+  minimapPosition: MinimapPosition;
 }
 
 export const GRID_COLS = 80;
@@ -81,50 +90,48 @@ export const PROP_DEFS: Record<
   fish: { id: 'fish', label: 'Ikan Laguna', badge: '#FDE047', walkable: false },
 };
 
-export const TOPOLOGY_OPTIONS: {
-  id: IslandTopologyId;
+export const MODE_OPTIONS: {
+  id: IslandModeId;
   label: string;
   desc: string;
 }[] = [
   {
-    id: 'horseshoe_lagoon',
-    label: 'Teluk Laguna (Referensi)',
-    desc: 'Teluk bundar, tebing air terjun, kamp & pulau satelit',
+    id: 'procedural_seed',
+    label: 'Alami Sesuai Seed (Default)',
+    desc: 'Bentuk pantai, tebing & sungai unik mengikuti angka seed',
   },
   {
-    id: 'single_island',
-    label: 'Pulau Tunggal Alami',
-    desc: 'Daratan tropis luas dengan bukit batu & hutan',
+    id: 'template_lagoon',
+    label: 'Template: Teluk Laguna',
+    desc: 'Teluk tapal kuda dengan tebing sungai & pulau satelit',
   },
   {
-    id: 'river_split',
-    label: 'Terbelah Sungai',
-    desc: 'Dua wilayah dipisahkan aliran sungai berliku',
+    id: 'template_river_split',
+    label: 'Template: Terbelah Sungai',
+    desc: 'Daratan terbelah aliran sungai berliku & jembatan',
   },
   {
-    id: 'twin_horseshoe',
-    label: 'Dua Pulau Faksi',
-    desc: 'Dua pulau kembar berhadapan di tengah samudra',
+    id: 'template_archipelago',
+    label: 'Template: Gugusan Kepulauan',
+    desc: 'Pulau utama dikelilingi gugusan pulau kecil',
   },
-  {
-    id: 'archipelago',
-    label: 'Gugusan Kepulauan',
-    desc: 'Beberapa pulau kecil tersebar dengan laguna',
-  },
+];
+
+export const MINIMAP_POS_OPTIONS: { id: MinimapPosition; label: string }[] = [
+  { id: 'bottom-right', label: 'Kanan Bawah' },
+  { id: 'bottom-left', label: 'Kiri Bawah' },
+  { id: 'top-right', label: 'Kanan Atas' },
+  { id: 'top-left', label: 'Kiri Atas' },
+  { id: 'hidden', label: 'Sembunyi' },
 ];
 
 export const DEFAULT_ISLAND_CONFIG: IslandGeneratorConfig = {
-  mapName: 'pulau_seratus_dunia_hd',
-  seed: 305050,
-  topology: 'horseshoe_lagoon',
+  mapName: 'pulau_seratus_dunia_ep01',
+  seed: 482910,
+  islandCount: 2,
+  mode: 'procedural_seed',
   seaLevel: 0.42,
   forestDensity: 0.55,
   showClouds: true,
-  showMinimap: true,
+  minimapPosition: 'bottom-right',
 };
-
-export const DEFAULT_MARKERS: MapMarker[] = [
-  { id: 'm_faksi_a', label: 'Faksi A', type: 'faction_a', gx: 22, gy: 24 },
-  { id: 'm_faksi_b', label: 'Faksi B', type: 'faction_b', gx: 58, gy: 24 },
-  { id: 'm_bagas', label: 'Bagas', type: 'bagas_spot', gx: 37, gy: 13 },
-];
