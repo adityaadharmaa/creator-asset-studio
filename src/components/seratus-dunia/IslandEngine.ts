@@ -4,6 +4,7 @@ import {
   IslandGeneratorConfig,
   MapMarker,
   MapProp,
+  NATIVE_PX_PER_TILE,
   TerrainId,
 } from '@/types/seratus-dunia-island';
 
@@ -52,6 +53,46 @@ function fbm2D(x: number, y: number, seed: number, octaves = 4): number {
   return value / norm;
 }
 
+function packRGBA(r: number, g: number, b: number, a = 255): number {
+  return ((a & 0xff) << 24) | ((b & 0xff) << 16) | ((g & 0xff) << 8) | (r & 0xff);
+}
+
+// Palet Warna 16-Bit RPG Terkurasi (Packed ABGR Little-Endian untuk Uint32Array)
+const C_DEEP_1 = packRGBA(14, 42, 88);
+const C_DEEP_2 = packRGBA(19, 55, 110);
+const C_DEEP_GLINT = packRGBA(72, 138, 214);
+const C_DEEP_SPARK = packRGBA(165, 215, 255);
+
+const C_MID_WATER = packRGBA(28, 98, 174);
+const C_SHALLOW_1 = packRGBA(52, 172, 232);
+const C_SHALLOW_2 = packRGBA(78, 196, 246);
+const C_SURF_FOAM = packRGBA(224, 246, 255);
+const C_SURF_BRIGHT = packRGBA(255, 255, 255);
+
+const C_SAND_WET = packRGBA(206, 168, 76);
+const C_SAND_1 = packRGBA(235, 200, 108);
+const C_SAND_2 = packRGBA(243, 214, 130);
+const C_SAND_GRAIN = packRGBA(186, 146, 62);
+
+const C_GRASS_EDGE = packRGBA(70, 134, 42);
+const C_GRASS_1 = packRGBA(102, 176, 60);
+const C_GRASS_2 = packRGBA(90, 162, 52);
+const C_GRASS_LIGHT = packRGBA(124, 196, 74);
+const C_GRASS_TUFT = packRGBA(58, 116, 34);
+const C_FLOWER_RED = packRGBA(244, 92, 92);
+const C_FLOWER_BLUE = packRGBA(96, 178, 255);
+const C_FLOWER_YEL = packRGBA(252, 232, 112);
+
+const C_CLIFF_OUTLINE = packRGBA(36, 40, 48);
+const C_CLIFF_DARK = packRGBA(78, 84, 94);
+const C_CLIFF_MID = packRGBA(126, 133, 144);
+const C_CLIFF_TOP = packRGBA(154, 161, 172);
+const C_CLIFF_CRACK = packRGBA(56, 62, 72);
+
+const C_RIVER_1 = packRGBA(48, 166, 236);
+const C_RIVER_2 = packRGBA(118, 206, 252);
+const C_RIVER_FOAM = packRGBA(218, 244, 255);
+
 function computeHorseshoeHeight(
   nx: number,
   ny: number,
@@ -64,21 +105,19 @@ function computeHorseshoeHeight(
   const dx = (nx - cx) / rx;
   const dy = (ny - cy) / ry;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  let elev = 1.08 - dist * 0.92 + (noise - 0.5) * 0.24;
+  let elev = 1.08 - dist * 0.9 + (noise - 0.5) * 0.22;
 
-  // Teluk bundar di bagian tengah-bawah pulau
-  const lagDx = (nx - cx) / (rx * 0.44);
-  const lagDy = (ny - (cy + ry * 0.24)) / (ry * 0.43);
+  const lagDx = (nx - cx) / (rx * 0.45);
+  const lagDy = (ny - (cy + ry * 0.25)) / (ry * 0.44);
   const lagDist = Math.sqrt(lagDx * lagDx + lagDy * lagDy);
   if (lagDist < 1.0) {
-    elev -= (1.0 - lagDist) * 1.15;
+    elev -= (1.0 - lagDist) * 1.18;
   }
 
-  // Mulut saluran sempit di bagian bawah teluk
-  if (ny > cy + ry * 0.42 && ny < cy + ry * 1.08) {
+  if (ny > cy + ry * 0.4 && ny < cy + ry * 1.1) {
     const channelDist = Math.abs(nx - cx) / (rx * 0.13);
     if (channelDist < 1.0) {
-      elev -= (1.0 - channelDist) * 0.85;
+      elev -= (1.0 - channelDist) * 0.88;
     }
   }
 
@@ -93,36 +132,34 @@ export function generateIslandTerrain(config: IslandGeneratorConfig): TerrainId[
     for (let x = 0; x < GRID_COLS; x++) {
       const nx = x / (GRID_COLS - 1);
       const ny = y / (GRID_ROWS - 1);
-      const n = fbm2D(nx * 6.5, ny * 4.2, config.seed, 4);
+      const n = fbm2D(nx * 6.2, ny * 4.0, config.seed, 4);
 
       let elev = 0;
 
       if (config.topology === 'horseshoe_lagoon') {
         elev = computeHorseshoeHeight(nx, ny, 0.49, 0.49, 0.34, 0.44, n);
-
-        // 3 Pulau satelit kecil (kiri atas, kanan atas, dan tepat di depan mulut teluk bawah)
-        const isletTL = Math.hypot((nx - 0.18) / 0.045, (ny - 0.16) / 0.055);
+        const isletTL = Math.hypot((nx - 0.17) / 0.045, (ny - 0.16) / 0.055);
         const isletTR = Math.hypot((nx - 0.81) / 0.042, (ny - 0.22) / 0.052);
         const isletBot = Math.hypot((nx - 0.49) / 0.044, (ny - 0.91) / 0.052);
-        const isletElev = Math.max(
-          1.02 - isletTL * 0.85,
-          1.02 - isletTR * 0.85,
-          1.04 - isletBot * 0.85
+        elev = Math.max(
+          elev,
+          1.03 - isletTL * 0.85,
+          1.03 - isletTR * 0.85,
+          1.05 - isletBot * 0.85
         );
-        elev = Math.max(elev, isletElev);
       } else if (config.topology === 'twin_horseshoe') {
         const leftIsland = computeHorseshoeHeight(nx, ny, 0.26, 0.5, 0.21, 0.4, n);
         const rightIsland = computeHorseshoeHeight(nx, ny, 0.74, 0.5, 0.21, 0.4, n);
         elev = Math.max(leftIsland, rightIsland);
       } else if (config.topology === 'river_split') {
         const dist = Math.hypot((nx - 0.5) / 0.42, (ny - 0.5) / 0.43);
-        elev = 1.06 - dist * 0.95 + (n - 0.5) * 0.25;
+        elev = 1.06 - dist * 0.95 + (n - 0.5) * 0.24;
         const riverX = 0.5 + Math.sin(ny * Math.PI * 2.5) * 0.06;
-        const rCut = Math.exp(-Math.pow((nx - riverX) / 0.028, 2)) * 0.72;
+        const rCut = Math.exp(-Math.pow((nx - riverX) / 0.028, 2)) * 0.74;
         elev -= rCut;
       } else if (config.topology === 'single_island') {
         const dist = Math.hypot((nx - 0.5) / 0.4, (ny - 0.5) / 0.42);
-        elev = 1.08 - dist * 0.92 + (n - 0.5) * 0.26;
+        elev = 1.08 - dist * 0.9 + (n - 0.5) * 0.25;
       } else {
         const centers = [
           [0.24, 0.28],
@@ -138,30 +175,27 @@ export function generateIslandTerrain(config: IslandGeneratorConfig): TerrainId[
       }
 
       if (elev < config.seaLevel - 0.12) {
-        row.push(0); // Laut Dalam
+        row.push(0);
       } else if (elev < config.seaLevel + 0.03) {
-        row.push(1); // Air Dangkal / Laguna
+        row.push(1);
       } else if (elev < config.seaLevel + 0.11) {
-        row.push(2); // Pantai Pasir
+        row.push(2);
       } else {
-        row.push(3); // Padang Rumput
+        row.push(3);
       }
     }
     grid.push(row);
   }
 
-  // Tambahkan Dataran Tinggi Batu & Aliran Sungai untuk topologi teluk
   if (config.topology === 'horseshoe_lagoon') {
-    // Dataran tinggi batu di kiri atas pulau
     for (let y = 5; y <= 11; y++) {
       for (let x = 23; x <= 33; x++) {
         const d = Math.hypot((x - 28) / 5.2, (y - 8) / 3.2);
         if (d < 0.95 && grid[y]?.[x] === 3) {
-          grid[y][x] = 4; // Cliff
+          grid[y][x] = 4;
         }
       }
     }
-    // Aliran sungai diagonal dari tebing batu menuju laguna tengah
     for (let step = 0; step <= 11; step++) {
       const rx = 31 + Math.round(step * 0.48);
       const ry = 9 + step;
@@ -172,7 +206,6 @@ export function generateIslandTerrain(config: IslandGeneratorConfig): TerrainId[
         }
       }
     }
-    // Area kamp berpasir di sekitar muara sungai (x: 34..40, y: 12..16)
     for (let y = 12; y <= 16; y++) {
       for (let x = 34; x <= 40; x++) {
         if (grid[y]?.[x] === 3) {
@@ -181,9 +214,10 @@ export function generateIslandTerrain(config: IslandGeneratorConfig): TerrainId[
       }
     }
   } else if (config.topology === 'single_island' || config.topology === 'river_split') {
-    for (let y = 10; y <= 15; y++) {
-      for (let x = 26; x <= 34; x++) {
-        if (grid[y]?.[x] === 3) grid[y][x] = 4;
+    for (let y = 9; y <= 14; y++) {
+      for (let x = 25; x <= 34; x++) {
+        const d = Math.hypot((x - 29.5) / 4.8, (y - 11.5) / 2.8);
+        if (d < 0.95 && grid[y]?.[x] === 3) grid[y][x] = 4;
       }
     }
   }
@@ -204,7 +238,7 @@ export function populateIslandProps(
     gy: number,
     minSpacing = 1
   ) => {
-    if (gx < 1 || gy < 1 || gx >= GRID_COLS - 1 || gy >= GRID_ROWS - 1) return false;
+    if (gx < 2 || gy < 2 || gx >= GRID_COLS - 2 || gy >= GRID_ROWS - 2) return false;
     for (let dy = -minSpacing; dy <= minSpacing; dy++) {
       for (let dx = -minSpacing; dx <= minSpacing; dx++) {
         if (occupied.has(`${gx + dx},${gy + dy}`)) return false;
@@ -215,13 +249,10 @@ export function populateIslandProps(
     return true;
   };
 
-  // 1. Jika topologi Teluk Tapal Kuda, bangun Desa/Kamp utama & Jembatan seperti referensi
   if (config.topology === 'horseshoe_lagoon') {
-    // Jembatan kayu menyeberangi sungai dekat kamp
     if (terrain[15]?.[36] === 5) addProp('bridge', 36, 15, 0);
     if (terrain[15]?.[37] === 5) addProp('bridge', 37, 15, 0);
 
-    // Api unggun pusat kamp & pemukiman pondok
     addProp('campfire', 37, 13, 0);
     addProp('hut', 34, 13, 1);
     addProp('hut', 34, 16, 1);
@@ -230,47 +261,46 @@ export function populateIslandProps(
     addProp('torch', 33, 15, 0);
     addProp('torch', 40, 14, 0);
 
-    // Sumur / Pos Pantau di semenanjung kanan bawah
     if (terrain[35]?.[48] === 3 || terrain[35]?.[48] === 2) {
       addProp('well_tower', 48, 35, 1);
     }
 
-    // Ikan berenang di laguna tengah
     addProp('fish', 37, 25, 1);
     addProp('fish', 39, 28, 1);
     addProp('fish', 36, 30, 1);
   }
 
-  // 2. Tanam Pohon Kelapa di bibir pantai pasir yang bersebelahan dengan rumput/air
   for (let y = 2; y < GRID_ROWS - 2; y++) {
     for (let x = 2; x < GRID_COLS - 2; x++) {
       if (terrain[y][x] === 2) {
         const r = hash2D(x, y, config.seed + 31);
-        if (r > 0.87) {
+        if (r > 0.86) {
           addProp('palm_tree', x, y, 2);
+        } else if (r < 0.025) {
+          addProp('boulder', x, y, 2);
         }
       }
     }
   }
 
-  // 3. Tanam Hutan Rimbun (Oak) & Pinus berkelompok di padang rumput
   for (let y = 2; y < GRID_ROWS - 2; y++) {
     for (let x = 2; x < GRID_COLS - 2; x++) {
       if (terrain[y][x] === 3) {
         const cluster = fbm2D(x * 0.22, y * 0.22, config.seed + 77, 2);
         const r = hash2D(x, y, config.seed + 109);
 
-        if (cluster > 1 - config.forestDensity * 0.85 && r > 0.56) {
-          const treeType = r > 0.84 ? 'pine_tree' : 'oak_tree';
+        if (cluster > 1 - config.forestDensity * 0.88 && r > 0.54) {
+          const treeType = r > 0.83 ? 'pine_tree' : 'oak_tree';
           addProp(treeType, x, y, 1);
         } else if (r > 0.992) {
           addProp('torch', x, y, 2);
+        } else if (r < 0.014) {
+          addProp('boulder', x, y, 2);
         }
       }
     }
   }
 
-  // 4. Ikan tambahan di air dangkal laguna
   for (let y = 4; y < GRID_ROWS - 4; y++) {
     for (let x = 4; x < GRID_COLS - 4; x++) {
       if (terrain[y][x] === 1 && hash2D(x, y, config.seed + 404) > 0.988) {
@@ -282,94 +312,288 @@ export function populateIslandProps(
   return props;
 }
 
-function drawSingleProp(
+// ============================================================================
+// HIGH-CRAFT 16-BIT SPRITE MATRICES (1px Pixel-by-Pixel dengan Outline Gelap)
+// ============================================================================
+interface SpriteTemplate {
+  rows: string[];
+  palette: Record<string, string>;
+}
+
+const SPRITE_TEMPLATES: Record<MapProp['type'], SpriteTemplate> = {
+  oak_tree: {
+    rows: [
+      '.....OOOOOO.....',
+      '...OOHHHHHHOO...',
+      '..OHHHLLLLHHHO..',
+      '.OHHLLLLLLLLHHO.',
+      '.OHLLLLMMMMLLHO.',
+      'OHLLLMMMMMMMMMHO',
+      'OHLLMMMMMMMMMMDO',
+      'OHLMMMMMMMMMMDDO',
+      '.OHMMMMMMMMDDDO.',
+      '.OOMMMMMMDDDDOO.',
+      '..OODDDDDDDDOO..',
+      '...OOOOOOOOOO...',
+      '......OTTO......',
+      '......OTTO......',
+      '.....OOTTTO.....',
+    ],
+    palette: {
+      O: '#132412',
+      H: '#86EFAC',
+      L: '#4ADE80',
+      M: '#16A34A',
+      D: '#166534',
+      T: '#78350F',
+    },
+  },
+  pine_tree: {
+    rows: [
+      '.......OO.......',
+      '......OHHO......',
+      '.....OHMMHO.....',
+      '....OHMMMMDO....',
+      '.....OODDDO.....',
+      '....OHMMMMDO....',
+      '...OHMMMMMMDO...',
+      '..OHMMMMMMMMDO..',
+      '....OODDDDOO....',
+      '...OHMMMMMMDO...',
+      '..OHMMMMMMMMDO..',
+      '.OHMMMMMMMMMMDO.',
+      '.OODDDDDDDDDDOO.',
+      '......OTTO......',
+      '.....OOTTTO.....',
+    ],
+    palette: {
+      O: '#0F2214',
+      H: '#4ADE80',
+      M: '#15803D',
+      D: '#14532D',
+      T: '#5C2D0C',
+    },
+  },
+  palm_tree: {
+    rows: [
+      '..OOOO....OOOO..',
+      '.OLLLLOOOOLLLL..',
+      'OLLMLLOOOOLLMLLO',
+      'OLM..OOHHOO..MLO',
+      '.O..OHLLLLHO..O.',
+      '...OLMDOODMLO...',
+      '..OLMO.OT..OLO..',
+      '..OO..OTTO..OO..',
+      '......OTTO......',
+      '.....OTTO.......',
+      '.....OTTO.......',
+      '....OTTO........',
+      '....OTTO........',
+      '...OOTTOO.......',
+    ],
+    palette: {
+      O: '#182414',
+      H: '#86EFAC',
+      L: '#4ADE80',
+      M: '#16A34A',
+      D: '#15803D',
+      T: '#92400E',
+    },
+  },
+  hut: {
+    rows: [
+      '.....OOOOOO.....',
+      '...OOHHHHHHOO...',
+      '..OHHLLLLLLHHO..',
+      '.OHLLMMMMMMLLHO.',
+      'OHLMMMMMMMMMMLHO',
+      'OOMMMMMMMMMMMMOO',
+      'OWWMMMMMMMMMMWWO',
+      'OWWMMOOOOOOMMWWO',
+      'OWWMMOSSSSOMMWWO',
+      'OWWMMOSSSSOMMWWO',
+      'OWWMMOSSSSOMMWWO',
+      'OOOOOOOOOOOOOOOO',
+    ],
+    palette: {
+      O: '#1C1917',
+      H: '#FDE68A',
+      L: '#F59E0B',
+      M: '#D97706',
+      W: '#92400E',
+      S: '#292524',
+    },
+  },
+  campfire: {
+    rows: [
+      '......OO........',
+      '.....OYYO.......',
+      '....OYYYYO......',
+      '....OYFFYO......',
+      '...OYFFFFYO.....',
+      '...OFFFFFFO.....',
+      '..OOOWWWWO0O....',
+      '.OSSOWWWWOOSSO..',
+      '.OSSSSSSSSSSSO..',
+      '..OOOOOOOOOOO...',
+    ],
+    palette: {
+      O: '#1C1917',
+      Y: '#FEF08A',
+      F: '#F97316',
+      W: '#78350F',
+      S: '#78716C',
+      '0': '#44403C',
+    },
+  },
+  stone_shelter: {
+    rows: [
+      '....OOOOOOOO....',
+      '..OOHHHHHHHHOO..',
+      '.OHHMMMMMMMMHHO.',
+      'OHMMMMMMMMMMMMHO',
+      'OMMMMOOOOOOMMMMO',
+      'OMMMOSSSSSSOMMMO',
+      'OMMMOSSSSSSOMMMO',
+      'OMMMOSSSSSSOMMMO',
+      'OMMMOSSSSSSOMMMO',
+      'OOOOOOOOOOOOOOOO',
+    ],
+    palette: {
+      O: '#18181B',
+      H: '#D1D5DB',
+      M: '#9CA3AF',
+      S: '#111827',
+    },
+  },
+  well_tower: {
+    rows: [
+      '....OOOOOOOO....',
+      '..OOHHHHHHHHOO..',
+      '.OHHMMMMMMMMHHO.',
+      'OOOOOOOOOOOOOOOO',
+      '..OW........WO..',
+      '..OW........WO..',
+      '..OW.OOOOOO.WO..',
+      '.OSSOCCCCCCCSSO.',
+      '.OSSSSSSSSSSSSO.',
+      '.OSSSSSSSSSSSSO.',
+      '..OOOOOOOOOOOO..',
+    ],
+    palette: {
+      O: '#1C1917',
+      H: '#F59E0B',
+      M: '#B45309',
+      W: '#78350F',
+      S: '#78716C',
+      C: '#38BDF8',
+    },
+  },
+  torch: {
+    rows: [
+      '..OO..',
+      '.OYYO.',
+      '.OFFO.',
+      '..OO..',
+      '.OWWO.',
+      '.OWWO.',
+      '.OWWO.',
+      '.OWWO.',
+      '..OO..',
+    ],
+    palette: {
+      O: '#1C1917',
+      Y: '#FEF08A',
+      F: '#F97316',
+      W: '#78350F',
+    },
+  },
+  bridge: {
+    rows: [
+      'OOOOOOOOOOOOOOOO',
+      'OWWWWWWWWWWWWWWO',
+      'OLLLLLLLLLLLLLLO',
+      'OWW.OWW.OWW.OWWO',
+      'OLL.OLL.OLL.OLLO',
+      'OWW.OWW.OWW.OWWO',
+      'OLL.OLL.OLL.OLLO',
+      'OWWWWWWWWWWWWWWO',
+      'OOOOOOOOOOOOOOOO',
+    ],
+    palette: {
+      O: '#291509',
+      W: '#92400E',
+      L: '#D97706',
+    },
+  },
+  boulder: {
+    rows: [
+      '...OOOOOO...',
+      '.OOHHHHHHOO.',
+      'OHHMMMMMMHHO',
+      'OMMMMMMMMDDO',
+      'OOMMMMMDDDDO',
+      '.OOOOOOOOOO.',
+    ],
+    palette: {
+      O: '#1E293B',
+      H: '#CBD5E1',
+      M: '#94A3B8',
+      D: '#64748B',
+    },
+  },
+  fish: {
+    rows: [
+      '..OOOO....O.',
+      '.OYYYYOO.OYO',
+      'OEYYYYYYOYYO',
+      '.OYYYYOO.OYO',
+      '..OOOO....O.',
+    ],
+    palette: {
+      O: '#1E293B',
+      Y: '#FACC15',
+      E: '#0F172A',
+    },
+  },
+};
+
+function drawPixelSprite(
   ctx: CanvasRenderingContext2D,
   prop: MapProp,
-  tileSize: number
+  pxCenter: number,
+  pyBottom: number
 ) {
-  const px = prop.gx * tileSize;
-  const py = prop.gy * tileSize;
-  const u = Math.max(1, tileSize / 12); // skala proporsional
+  const tmpl = SPRITE_TEMPLATES[prop.type];
+  if (!tmpl) return;
 
-  const rect = (ox: number, oy: number, w: number, h: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(
-      Math.round(px + ox * u),
-      Math.round(py + oy * u),
-      Math.max(1, Math.round(w * u)),
-      Math.max(1, Math.round(h * u))
-    );
-  };
+  const h = tmpl.rows.length;
+  const w = tmpl.rows[0].length;
+  const startX = Math.round(pxCenter - w / 2);
+  const startY = Math.round(pyBottom - h);
 
-  if (prop.type === 'palm_tree') {
-    // Bayangan pantai
-    rect(3, 10, 7, 2, 'rgba(0,0,0,0.22)');
-    // Batang melengkung
-    rect(5, 6, 2, 5, '#78350F');
-    rect(6, 4, 2, 3, '#92400E');
-    // Daun palem 4 arah
-    rect(2, 2, 9, 2, '#15803D');
-    rect(3, 1, 7, 2, '#22C55E');
-    rect(1, 4, 3, 2, '#16A34A');
-    rect(9, 4, 3, 2, '#16A34A');
-  } else if (prop.type === 'oak_tree') {
-    rect(2, 10, 8, 2, 'rgba(0,0,0,0.25)');
-    rect(5, 8, 2, 3, '#451A03');
-    // Outline gelap & tajuk hijau berlapis
-    rect(2, 2, 8, 7, '#14532D');
-    rect(3, 1, 6, 7, '#16A34A');
-    rect(3, 2, 4, 3, '#4ADE80');
-  } else if (prop.type === 'pine_tree') {
-    rect(3, 10, 6, 2, 'rgba(0,0,0,0.25)');
-    rect(5, 9, 2, 2, '#451A03');
-    rect(2, 6, 8, 3, '#14532D');
-    rect(3, 4, 6, 3, '#166534');
-    rect(4, 2, 4, 2, '#15803D');
-    rect(5, 1, 2, 1, '#22C55E');
-  } else if (prop.type === 'hut') {
-    // Pondok kemah bundar jerami
-    rect(1, 10, 10, 2, 'rgba(0,0,0,0.28)');
-    rect(2, 4, 8, 6, '#92400E');
-    rect(3, 2, 6, 6, '#D97706');
-    rect(4, 2, 4, 2, '#F59E0B');
-    // Pintu gelap
-    rect(5, 7, 2, 3, '#1C1917');
-  } else if (prop.type === 'campfire') {
-    // Pendar cahaya hangat
-    rect(1, 2, 10, 9, 'rgba(251, 146, 60, 0.25)');
-    // Kayu bakar menyilang
-    rect(3, 8, 6, 2, '#78350F');
-    // Api oranye-kuning
-    rect(4, 4, 4, 4, '#EA580C');
-    rect(5, 3, 2, 4, '#FACC15');
-  } else if (prop.type === 'stone_shelter') {
-    // Kubah shelter batu
-    rect(1, 10, 10, 2, 'rgba(0,0,0,0.28)');
-    rect(2, 3, 8, 7, '#6B7280');
-    rect(3, 2, 6, 2, '#9CA3AF');
-    rect(5, 6, 2, 4, '#111827');
-  } else if (prop.type === 'torch') {
-    rect(2, 1, 8, 8, 'rgba(250, 204, 21, 0.25)');
-    rect(5, 5, 2, 6, '#78350F');
-    rect(5, 3, 2, 2, '#F97316');
-    rect(5, 2, 2, 1, '#FEF08A');
-  } else if (prop.type === 'well_tower') {
-    rect(2, 10, 8, 2, 'rgba(0,0,0,0.28)');
-    rect(3, 6, 6, 4, '#78716C');
-    rect(3, 3, 1, 3, '#78350F');
-    rect(8, 3, 1, 3, '#78350F');
-    rect(2, 2, 8, 2, '#B45309');
-    rect(4, 6, 4, 2, '#38BDF8');
-  } else if (prop.type === 'bridge') {
-    rect(0, 1, 12, 10, '#78350F');
-    rect(0, 2, 12, 8, '#B45309');
-    rect(1, 2, 2, 8, '#D97706');
-    rect(5, 2, 2, 8, '#D97706');
-    rect(9, 2, 2, 8, '#D97706');
-  } else if (prop.type === 'fish') {
-    rect(3, 5, 5, 2, '#FACC15');
-    rect(8, 4, 2, 4, '#F59E0B');
-    rect(4, 5, 1, 1, '#1E293B');
+  // Bayangan oval lembut di bawah objek darat
+  if (prop.type !== 'fish' && prop.type !== 'bridge') {
+    ctx.fillStyle = 'rgba(12, 20, 14, 0.28)';
+    ctx.fillRect(startX + 2, pyBottom - 2, Math.max(4, w - 4), 2);
+  }
+
+  // Pendar cahaya hangat untuk Api Unggun & Obor
+  if (prop.type === 'campfire' || prop.type === 'torch') {
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.24)';
+    ctx.fillRect(startX - 4, startY - 3, w + 8, h + 6);
+  }
+
+  for (let r = 0; r < h; r++) {
+    const line = tmpl.rows[r];
+    for (let c = 0; c < line.length; c++) {
+      const ch = line[c];
+      if (ch === '.') continue;
+      const color = tmpl.palette[ch];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(startX + c, startY + r, 1, 1);
+    }
   }
 }
 
@@ -377,127 +601,192 @@ export function renderIslandFullCanvas(
   canvas: HTMLCanvasElement,
   terrain: TerrainId[][],
   props: MapProp[],
-  tileSize: number,
   markers: MapMarker[] = [],
   options: {
     showGrid?: boolean;
     showClouds?: boolean;
     showMinimap?: boolean;
+    outputScale?: number;
   } = {}
 ) {
-  canvas.width = GRID_COLS * tileSize;
-  canvas.height = GRID_ROWS * tileSize;
+  const scale = options.outputScale ?? 1;
+  const nativeW = GRID_COLS * NATIVE_PX_PER_TILE; // 640
+  const nativeH = GRID_ROWS * NATIVE_PX_PER_TILE; // 360
 
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.imageSmoothingEnabled = false;
+  const baseCanvas = document.createElement('canvas');
+  baseCanvas.width = nativeW;
+  baseCanvas.height = nativeH;
+  const bCtx = baseCanvas.getContext('2d')!;
+  bCtx.imageSmoothingEnabled = false;
 
-  const u = Math.max(1, Math.floor(tileSize / 8));
+  // PASS 1: Sub-Pixel Terrain Buffer (640x360) dengan Coastline Organik & Seafoam
+  const imgData = bCtx.createImageData(nativeW, nativeH);
+  const buf = new Uint32Array(imgData.data.buffer);
 
-  // PASS 1: Render Medan & Garis Buih Ombak Putih Otomatis
-  for (let y = 0; y < GRID_ROWS; y++) {
-    for (let x = 0; x < GRID_COLS; x++) {
-      const t = terrain[y]?.[x] ?? 0;
-      const px = x * tileSize;
-      const py = y * tileSize;
-      const h = hash2D(x, y, 991);
+  // Petakan TerrainId ke nilai elevasi kontinu agar interpolasi sub-piksel mulus & organik
+  const elevMap: Record<TerrainId, number> = {
+    0: 0.12, // deep_water
+    1: 0.36, // shallow_water
+    2: 0.52, // sand
+    3: 0.72, // grass
+    4: 0.94, // cliff
+    5: 0.34, // river (air)
+  };
 
-      if (t === 0) {
-        ctx.fillStyle = '#113264';
-        ctx.fillRect(px, py, tileSize, tileSize);
-        if (h > 0.78) {
-          ctx.fillStyle = '#2563EB';
-          ctx.fillRect(px + u * 2, py + u * 4, u * 3, u);
-        } else if (h < 0.08) {
-          ctx.fillStyle = '#93C5FD';
-          ctx.fillRect(px + u * 3, py + u * 3, u * 2, u);
-        }
-      } else if (t === 1) {
-        ctx.fillStyle = '#2B8CBE';
-        ctx.fillRect(px, py, tileSize, tileSize);
-        if (h > 0.72) {
-          ctx.fillStyle = '#38BDF8';
-          ctx.fillRect(px + u * 2, py + u * 3, u * 4, u);
-        }
+  for (let py = 0; py < nativeH; py++) {
+    const gyFloat = py / NATIVE_PX_PER_TILE - 0.5;
+    const y0 = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(gyFloat)));
+    const y1 = Math.max(0, Math.min(GRID_ROWS - 1, y0 + 1));
+    const fy = smoothstep(Math.max(0, Math.min(1, gyFloat - y0)));
 
-        // Buih ombak putih otomatis di sisi yang berbatasan dengan pasir (t === 2)
-        const foamSize = Math.max(2, Math.round(tileSize * 0.16));
-        ctx.fillStyle = '#E0F2FE';
-        if (terrain[y - 1]?.[x] === 2) ctx.fillRect(px, py, tileSize, foamSize);
-        if (terrain[y + 1]?.[x] === 2)
-          ctx.fillRect(px, py + tileSize - foamSize, tileSize, foamSize);
-        if (terrain[y]?.[x - 1] === 2) ctx.fillRect(px, py, foamSize, tileSize);
-        if (terrain[y]?.[x + 1] === 2)
-          ctx.fillRect(px + tileSize - foamSize, py, foamSize, tileSize);
-      } else if (t === 2) {
-        ctx.fillStyle = '#E8C568';
-        ctx.fillRect(px, py, tileSize, tileSize);
-        if (h > 0.62) {
-          ctx.fillStyle = '#D4AC4E';
-          ctx.fillRect(px + u * 2, py + u * 5, u * 2, u);
+    for (let px = 0; px < nativeW; px++) {
+      const gxFloat = px / NATIVE_PX_PER_TILE - 0.5;
+      const x0 = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(gxFloat)));
+      const x1 = Math.max(0, Math.min(GRID_COLS - 1, x0 + 1));
+      const fx = smoothstep(Math.max(0, Math.min(1, gxFloat - x0)));
+
+      const t00 = terrain[y0][x0];
+      const t10 = terrain[y0][x1];
+      const t01 = terrain[y1][x0];
+      const t11 = terrain[y1][x1];
+
+      const e00 = elevMap[t00];
+      const e10 = elevMap[t10];
+      const e01 = elevMap[t01];
+      const e11 = elevMap[t11];
+
+      const interpElev =
+        (e00 * (1 - fx) + e10 * fx) * (1 - fy) +
+        (e01 * (1 - fx) + e11 * fx) * fy;
+
+      // Micro-noise 16-bit untuk memecah garis tepi jadi piksel alami
+      const microNoise =
+        (fbm2D(px * 0.085, py * 0.085, 733, 3) - 0.5) * 0.075;
+      const hVal = interpElev + microNoise;
+
+      const centerGx = Math.min(GRID_COLS - 1, Math.floor(px / NATIVE_PX_PER_TILE));
+      const centerGy = Math.min(GRID_ROWS - 1, Math.floor(py / NATIVE_PX_PER_TILE));
+      const centerTile = terrain[centerGy][centerGx];
+      const grain = hash2D(px, py, 911);
+
+      let color = C_DEEP_1;
+
+      if (centerTile === 5) {
+        // Sungai berliku dengan tepian pasir tipis & kilau arus
+        if (hVal > 0.43) {
+          color = C_SAND_WET;
+        } else {
+          color = grain > 0.84 ? C_RIVER_2 : C_RIVER_1;
+          if ((px + py) % 7 === 0 && grain > 0.65) color = C_RIVER_FOAM;
         }
-      } else if (t === 3) {
-        ctx.fillStyle = h > 0.5 ? '#65AD3B' : '#5C9F34';
-        ctx.fillRect(px, py, tileSize, tileSize);
-        if (h > 0.74) {
-          ctx.fillStyle = '#7EC444';
-          ctx.fillRect(px + u * 2, py + u * 2, u * 2, u * 2);
+      } else if (centerTile === 4 || hVal > 0.83) {
+        // Tebing batu bertingkat dengan bayangan sisi selatan & retakan
+        if (hVal < 0.855) {
+          color = C_CLIFF_OUTLINE;
+        } else if (terrain[Math.min(GRID_ROWS - 1, centerGy + 1)][centerGx] !== 4 && py % NATIVE_PX_PER_TILE >= 5) {
+          color = C_CLIFF_DARK;
+        } else {
+          const crack = fbm2D(px * 0.18, py * 0.18, 419, 2);
+          if (crack > 0.72) color = C_CLIFF_CRACK;
+          else if (grain > 0.62) color = C_CLIFF_TOP;
+          else color = C_CLIFF_MID;
         }
-        // Bunga liar kecil warna-warni
-        if (h > 0.94) {
-          ctx.fillStyle = '#F87171';
-          ctx.fillRect(px + u * 4, py + u * 4, u, u);
-        } else if (h < 0.04) {
-          ctx.fillStyle = '#60A5FA';
-          ctx.fillRect(px + u * 3, py + u * 5, u, u);
+      } else if (hVal < 0.23) {
+        // Laut Dalam dengan riak ombak horizontal 16-bit
+        color = grain > 0.55 ? C_DEEP_2 : C_DEEP_1;
+        if (py % 5 === 0 && hash2D(Math.floor(px / 4), py, 211) > 0.82) {
+          color = C_DEEP_GLINT;
+        } else if (grain > 0.993) {
+          color = C_DEEP_SPARK;
         }
-      } else if (t === 4) {
-        // Dataran tinggi batu + dinding tebing 2.5D di sisi selatan
-        ctx.fillStyle = '#7D828A';
-        ctx.fillRect(px, py, tileSize, tileSize);
-        ctx.fillStyle = '#9CA3AF';
-        ctx.fillRect(px + u, py + u, u * 5, u * 2);
-        if (terrain[y + 1]?.[x] !== 4) {
-          ctx.fillStyle = '#4B5563';
-          ctx.fillRect(px, py + Math.round(tileSize * 0.65), tileSize, Math.round(tileSize * 0.35));
+      } else if (hVal < 0.31) {
+        // Perairan Pesisir Menengah
+        color = C_MID_WATER;
+        if (py % 6 === 0 && hash2D(Math.floor(px / 3), py, 313) > 0.84) {
+          color = C_SHALLOW_1;
         }
-      } else if (t === 5) {
-        // Aliran sungai biru cerah dengan kilau arus
-        ctx.fillStyle = '#38A3E8';
-        ctx.fillRect(px, py, tileSize, tileSize);
-        ctx.fillStyle = '#BAE6FD';
-        ctx.fillRect(px + u * 2, py + u * 3, u * 3, u);
+      } else if (hVal < 0.425) {
+        // Air Dangkal / Laguna + Buih Ombak Putih di bibir pantai (0.405..0.425)
+        if (hVal >= 0.413) {
+          color = grain > 0.35 ? C_SURF_BRIGHT : C_SURF_FOAM;
+        } else if (hVal >= 0.402 && grain > 0.55) {
+          color = C_SURF_FOAM;
+        } else {
+          color = grain > 0.68 ? C_SHALLOW_2 : C_SHALLOW_1;
+        }
+      } else if (hVal < 0.575) {
+        // Pantai Pasir Emas dengan pasir basah di tepi air
+        if (hVal < 0.445) {
+          color = C_SAND_WET;
+        } else if (grain > 0.88) {
+          color = C_SAND_GRAIN;
+        } else if (grain > 0.48) {
+          color = C_SAND_2;
+        } else {
+          color = C_SAND_1;
+        }
+      } else {
+        // Padang Rumput Subur dengan Dither Tepi & Bunga Liar
+        if (hVal < 0.595) {
+          color = grain > 0.3 ? C_GRASS_EDGE : C_SAND_1;
+        } else {
+          const meadow = fbm2D(px * 0.04, py * 0.04, 881, 2);
+          if (meadow > 0.62) color = C_GRASS_LIGHT;
+          else if (meadow < 0.38) color = C_GRASS_2;
+          else color = C_GRASS_1;
+
+          if (grain > 0.965) color = C_GRASS_TUFT;
+          else if (grain < 0.004) color = C_FLOWER_RED;
+          else if (grain < 0.008) color = C_FLOWER_BLUE;
+          else if (grain < 0.011) color = C_FLOWER_YEL;
+        }
       }
 
-      if (options.showGrid && tileSize >= 10) {
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.18)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(px + 0.5, py + 0.5, tileSize - 1, tileSize - 1);
-      }
+      buf[py * nativeW + px] = color;
     }
   }
 
-  // PASS 2: Urutkan Props berdasarkan Y (Y-Sorting) agar tumpang tindih 2.5D natural
-  const sortedProps = [...props].sort((a, b) => a.gy - b.gy);
-  for (const prop of sortedProps) {
-    drawSingleProp(ctx, prop, tileSize);
+  bCtx.putImageData(imgData, 0, 0);
+
+  // Grid Editor Opsional
+  if (options.showGrid) {
+    bCtx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+    bCtx.lineWidth = 1;
+    for (let x = 0; x <= nativeW; x += NATIVE_PX_PER_TILE) {
+      bCtx.beginPath();
+      bCtx.moveTo(x + 0.5, 0);
+      bCtx.lineTo(x + 0.5, nativeH);
+      bCtx.stroke();
+    }
+    for (let y = 0; y <= nativeH; y += NATIVE_PX_PER_TILE) {
+      bCtx.beginPath();
+      bCtx.moveTo(0, y + 0.5);
+      bCtx.lineTo(nativeW, y + 0.5);
+      bCtx.stroke();
+    }
   }
 
-  // PASS 3: Awan Tipis Melayang (Opsional)
+  // PASS 2: Y-Sorted High-Craft Pixel Sprites (Pohon, Pondok, Api Unggun, dll.)
+  const sortedProps = [...props].sort((a, b) => a.gy - b.gy);
+  for (const prop of sortedProps) {
+    const cx = (prop.gx + 0.5) * NATIVE_PX_PER_TILE;
+    const by = (prop.gy + 1) * NATIVE_PX_PER_TILE;
+    drawPixelSprite(bCtx, prop, cx, by);
+  }
+
+  // PASS 3: Awan Tipis Melayang di atas Laut & Tepi Pulau
   if (options.showClouds) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.beginPath();
-    ctx.ellipse(w * 0.14, h * 0.62, w * 0.08, h * 0.045, 0, 0, Math.PI * 2);
-    ctx.ellipse(w * 0.86, h * 0.56, w * 0.09, h * 0.05, 0, 0, Math.PI * 2);
-    ctx.fill();
+    bCtx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    bCtx.fillRect(42, 208, 72, 14);
+    bCtx.fillRect(54, 200, 46, 26);
+    bCtx.fillRect(510, 178, 84, 16);
+    bCtx.fillRect(526, 170, 52, 28);
   }
 
   // PASS 4: Pin Lokasi Faksi & Sorotan
   for (const m of markers) {
-    const cx = (m.gx + 0.5) * tileSize;
-    const cy = (m.gy + 0.5) * tileSize;
+    const cx = Math.round((m.gx + 0.5) * NATIVE_PX_PER_TILE);
+    const cy = Math.round((m.gy + 0.5) * NATIVE_PX_PER_TILE);
     const pinColor =
       m.type === 'faction_a'
         ? '#3B82F6'
@@ -505,54 +794,57 @@ export function renderIslandFullCanvas(
           ? '#EF4444'
           : '#F59E0B';
 
-    ctx.fillStyle = '#09090B';
-    ctx.fillRect(cx - u * 3, cy - u * 3, u * 6, u * 6);
-    ctx.fillStyle = pinColor;
-    ctx.fillRect(cx - u * 2, cy - u * 2, u * 4, u * 4);
+    bCtx.fillStyle = '#09090B';
+    bCtx.fillRect(cx - 4, cy - 4, 8, 8);
+    bCtx.fillStyle = pinColor;
+    bCtx.fillRect(cx - 3, cy - 3, 6, 6);
 
-    if (tileSize >= 10) {
-      ctx.font = `bold ${Math.max(10, Math.round(tileSize * 0.85))}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#09090B';
-      ctx.fillText(m.label, cx + 1, cy - tileSize * 0.5 + 1);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(m.label, cx, cy - tileSize * 0.5);
-    }
+    bCtx.font = 'bold 9px monospace';
+    bCtx.textAlign = 'center';
+    bCtx.fillStyle = '#09090B';
+    bCtx.fillText(m.label, cx + 1, cy - 6);
+    bCtx.fillStyle = '#FFFFFF';
+    bCtx.fillText(m.label, cx, cy - 7);
   }
 
-  // PASS 5: Minimap RPG Pojok Kanan Bawah (Opsional)
+  // PASS 5: Minimap RPG Pojok Kanan Bawah
   if (options.showMinimap) {
-    const mmScale = Math.max(2, Math.floor(tileSize / 6));
-    const mmW = GRID_COLS * mmScale;
-    const mmH = GRID_ROWS * mmScale;
-    const pad = Math.round(tileSize * 0.8);
-    const ox = canvas.width - mmW - pad;
-    const oy = canvas.height - mmH - pad;
+    const mmW = GRID_COLS; // 80px
+    const mmH = GRID_ROWS; // 45px
+    const ox = nativeW - mmW - 10;
+    const oy = nativeH - mmH - 10;
 
-    ctx.fillStyle = '#451A03';
-    ctx.fillRect(ox - 4, oy - 4, mmW + 8, mmH + 8);
-    ctx.strokeStyle = '#D97706';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(ox - 4, oy - 4, mmW + 8, mmH + 8);
+    bCtx.fillStyle = '#451A03';
+    bCtx.fillRect(ox - 3, oy - 3, mmW + 6, mmH + 6);
+    bCtx.strokeStyle = '#D97706';
+    bCtx.lineWidth = 1;
+    bCtx.strokeRect(ox - 2.5, oy - 2.5, mmW + 5, mmH + 5);
 
     const miniColors: Record<TerrainId, string> = {
-      0: '#113264',
-      1: '#2B8CBE',
+      0: '#103163',
+      1: '#33A6E2',
       2: '#E8C568',
-      3: '#65AD3B',
-      4: '#7D828A',
-      5: '#38A3E8',
+      3: '#64AE3B',
+      4: '#838992',
+      5: '#38A8EB',
     };
 
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
-        ctx.fillStyle = miniColors[terrain[y][x]];
-        ctx.fillRect(ox + x * mmScale, oy + y * mmScale, mmScale, mmScale);
+        bCtx.fillStyle = miniColors[terrain[y][x]];
+        bCtx.fillRect(ox + x, oy + y, 1, 1);
       }
     }
 
-    ctx.strokeStyle = '#FACC15';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(ox + 2, oy + 2, mmW - 4, mmH - 4);
+    bCtx.strokeStyle = '#FACC15';
+    bCtx.strokeRect(ox + 1.5, oy + 1.5, mmW - 3, mmH - 3);
   }
+
+  // Salin ke kanvas output dengan integer scaling tajam (1x = 640x360, 3x = 1920x1080)
+  canvas.width = nativeW * scale;
+  canvas.height = nativeH * scale;
+  const outCtx = canvas.getContext('2d')!;
+  outCtx.imageSmoothingEnabled = false;
+  outCtx.clearRect(0, 0, canvas.width, canvas.height);
+  outCtx.drawImage(baseCanvas, 0, 0, canvas.width, canvas.height);
 }

@@ -11,13 +11,14 @@ export type PropId =
   | 'torch'
   | 'well_tower'
   | 'bridge'
+  | 'boulder'
   | 'fish';
 
 export type IslandTopologyId =
   | 'horseshoe_lagoon'
-  | 'twin_horseshoe'
-  | 'river_split'
   | 'single_island'
+  | 'river_split'
+  | 'twin_horseshoe'
   | 'archipelago';
 
 export type MarkerType = 'faction_a' | 'faction_b' | 'bagas_spot';
@@ -47,34 +48,36 @@ export interface IslandGeneratorConfig {
   showMinimap: boolean;
 }
 
-export const GRID_COLS = 80; // 80 * 24px = 1920px (Full HD 16:9)
-export const GRID_ROWS = 45; // 45 * 24px = 1080px
+export const GRID_COLS = 80;
+export const GRID_ROWS = 45;
+export const NATIVE_PX_PER_TILE = 8; // 640x360 native 16-bit -> 3x = 1920x1080 Full HD
 
 export const TERRAIN_DEFS: Record<
   TerrainId,
   { id: TerrainId; key: string; label: string; color: string; walkable: boolean }
 > = {
-  0: { id: 0, key: 'deep_water', label: 'Laut Dalam', color: '#113264', walkable: false },
-  1: { id: 1, key: 'shallow_water', label: 'Air Dangkal / Laguna', color: '#2B8CBE', walkable: false },
+  0: { id: 0, key: 'deep_water', label: 'Laut Dalam', color: '#103163', walkable: false },
+  1: { id: 1, key: 'shallow_water', label: 'Air Dangkal / Laguna', color: '#33A6E2', walkable: false },
   2: { id: 2, key: 'sand', label: 'Pantai Pasir', color: '#E8C568', walkable: true },
-  3: { id: 3, key: 'grass', label: 'Padang Rumput', color: '#65AD3B', walkable: true },
-  4: { id: 4, key: 'cliff', label: 'Dataran Tinggi Batu', color: '#7D828A', walkable: false },
-  5: { id: 5, key: 'river', label: 'Aliran Sungai', color: '#38A3E8', walkable: false },
+  3: { id: 3, key: 'grass', label: 'Padang Rumput', color: '#64AE3B', walkable: true },
+  4: { id: 4, key: 'cliff', label: 'Tebing Batu', color: '#838992', walkable: false },
+  5: { id: 5, key: 'river', label: 'Aliran Sungai', color: '#38A8EB', walkable: false },
 };
 
 export const PROP_DEFS: Record<
   Exclude<PropId, 'none'>,
   { id: Exclude<PropId, 'none'>; label: string; badge: string; walkable: boolean }
 > = {
-  palm_tree: { id: 'palm_tree', label: 'Pohon Kelapa', badge: '#22C55E', walkable: false },
-  oak_tree: { id: 'oak_tree', label: 'Pohon Rimbun', badge: '#15803D', walkable: false },
-  pine_tree: { id: 'pine_tree', label: 'Pohon Pinus', badge: '#14532D', walkable: false },
-  hut: { id: 'hut', label: 'Pondok / Kemah', badge: '#D97706', walkable: false },
+  oak_tree: { id: 'oak_tree', label: 'Pohon Rimbun', badge: '#16A34A', walkable: false },
+  pine_tree: { id: 'pine_tree', label: 'Pohon Pinus', badge: '#15803D', walkable: false },
+  palm_tree: { id: 'palm_tree', label: 'Pohon Kelapa', badge: '#4ADE80', walkable: false },
+  hut: { id: 'hut', label: 'Pondok Kemah', badge: '#D97706', walkable: false },
   campfire: { id: 'campfire', label: 'Api Unggun', badge: '#F97316', walkable: false },
   stone_shelter: { id: 'stone_shelter', label: 'Shelter Batu', badge: '#9CA3AF', walkable: false },
+  well_tower: { id: 'well_tower', label: 'Sumur / Pos', badge: '#B45309', walkable: false },
   torch: { id: 'torch', label: 'Obor Menyala', badge: '#FACC15', walkable: true },
-  well_tower: { id: 'well_tower', label: 'Sumur / Pos', badge: '#92400E', walkable: false },
-  bridge: { id: 'bridge', label: 'Jembatan Kayu', badge: '#B45309', walkable: true },
+  bridge: { id: 'bridge', label: 'Jembatan Kayu', badge: '#92400E', walkable: true },
+  boulder: { id: 'boulder', label: 'Batu Karang', badge: '#6B7280', walkable: false },
   fish: { id: 'fish', label: 'Ikan Laguna', badge: '#FDE047', walkable: false },
 };
 
@@ -85,37 +88,37 @@ export const TOPOLOGY_OPTIONS: {
 }[] = [
   {
     id: 'horseshoe_lagoon',
-    label: 'Teluk Tapal Kuda (Referensi)',
-    desc: 'Laguna bundar tengah, tebing sungai & pulau mini',
+    label: 'Teluk Laguna (Referensi)',
+    desc: 'Teluk bundar, tebing air terjun, kamp & pulau satelit',
   },
   {
-    id: 'twin_horseshoe',
-    label: 'Dua Pulau Kembar',
-    desc: 'Dua pulau tapal kuda bersebelahan di samudra',
+    id: 'single_island',
+    label: 'Pulau Tunggal Alami',
+    desc: 'Daratan tropis luas dengan bukit batu & hutan',
   },
   {
     id: 'river_split',
     label: 'Terbelah Sungai',
-    desc: 'Pulau besar dibelah aliran sungai utama',
+    desc: 'Dua wilayah dipisahkan aliran sungai berliku',
   },
   {
-    id: 'single_island',
-    label: 'Pulau Tunggal',
-    desc: 'Satu daratan luas dikelilingi pantai pasir',
+    id: 'twin_horseshoe',
+    label: 'Dua Pulau Faksi',
+    desc: 'Dua pulau kembar berhadapan di tengah samudra',
   },
   {
     id: 'archipelago',
     label: 'Gugusan Kepulauan',
-    desc: 'Beberapa pulau kecil tersebar',
+    desc: 'Beberapa pulau kecil tersebar dengan laguna',
   },
 ];
 
 export const DEFAULT_ISLAND_CONFIG: IslandGeneratorConfig = {
-  mapName: 'pulau_teluk_seratus_dunia',
+  mapName: 'pulau_seratus_dunia_hd',
   seed: 305050,
   topology: 'horseshoe_lagoon',
   seaLevel: 0.42,
-  forestDensity: 0.52,
+  forestDensity: 0.55,
   showClouds: true,
   showMinimap: true,
 };
@@ -123,5 +126,5 @@ export const DEFAULT_ISLAND_CONFIG: IslandGeneratorConfig = {
 export const DEFAULT_MARKERS: MapMarker[] = [
   { id: 'm_faksi_a', label: 'Faksi A', type: 'faction_a', gx: 22, gy: 24 },
   { id: 'm_faksi_b', label: 'Faksi B', type: 'faction_b', gx: 58, gy: 24 },
-  { id: 'm_bagas', label: 'Bagas', type: 'bagas_spot', gx: 36, gy: 13 },
+  { id: 'm_bagas', label: 'Bagas', type: 'bagas_spot', gx: 37, gy: 13 },
 ];

@@ -51,7 +51,7 @@ export default function IslandGeneratorTab() {
   const [history, setHistory] = useState<{ terrain: TerrainId[][]; props: MapProp[] }[]>([]);
   const [brushCat, setBrushCat] = useState<BrushCategory>('prop');
   const [selectedTerrain, setSelectedTerrain] = useState<TerrainId>(3);
-  const [selectedProp, setSelectedProp] = useState<PropId>('hut');
+  const [selectedProp, setSelectedProp] = useState<PropId>('oak_tree');
   const [brushSize, setBrushSize] = useState<number>(1);
   const [activeMarkerType, setActiveMarkerType] = useState<MarkerType>('bagas_spot');
 
@@ -65,10 +65,11 @@ export default function IslandGeneratorTab() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    renderIslandFullCanvas(canvas, terrain, props, 14, markers, {
+    renderIslandFullCanvas(canvas, terrain, props, markers, {
       showGrid,
       showClouds: config.showClouds,
       showMinimap: config.showMinimap,
+      outputScale: 1,
     });
   }, [terrain, props, markers, showGrid, config.showClouds, config.showMinimap]);
 
@@ -190,12 +191,13 @@ export default function IslandGeneratorTab() {
     return JSON.stringify(
       {
         channel: 'seratus-dunia',
-        assetType: '16bit-island-world',
+        assetType: '16bit-island-world-hd',
         mapName: config.mapName,
         seed: config.seed,
         topology: config.topology,
         gridCols: GRID_COLS,
         gridRows: GRID_ROWS,
+        nativePixelResolution: { width: 640, height: 360 },
         fullHdResolution: { width: 1920, height: 1080, tileSizePx: 24 },
         terrainLegend: TERRAIN_DEFS,
         markers,
@@ -209,17 +211,17 @@ export default function IslandGeneratorTab() {
 
   const handleDownloadPng = () => {
     const out = document.createElement('canvas');
-    // 80x45 * 24px = 1920x1080 Full HD tajam!
+    // outputScale: 3 -> 640x360 * 3 = 1920x1080 Full HD tajam!
     renderIslandFullCanvas(
       out,
       terrain,
       props,
-      24,
       cleanPngExport ? [] : markers,
       {
         showGrid: false,
         showClouds: config.showClouds,
         showMinimap: !cleanPngExport && config.showMinimap,
+        outputScale: 3,
       }
     );
     out.toBlob((blob) => {
@@ -251,7 +253,6 @@ export default function IslandGeneratorTab() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      {/* PANEL KIRI: Topologi, Seed & Populasi Otomatis */}
       <section className="lg:col-span-3 bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-4 h-fit">
         <div>
           <label className="text-xs font-medium text-zinc-400 block mb-1">
@@ -394,12 +395,11 @@ export default function IslandGeneratorTab() {
         </div>
       </section>
 
-      {/* PANEL TENGAH: Canvas Pulau Full HD Preview & Export */}
       <section className="lg:col-span-6 flex flex-col gap-3">
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-2.5 space-y-2">
           <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 px-1">
             <span>
-              {GRID_COLS}×{GRID_ROWS} • {props.length} OBJEK/PROP
+              640×360 NATIVE 16-BIT • {props.length} OBJEK
             </span>
             <button
               onClick={() => setShowGrid((g) => !g)}
@@ -414,7 +414,7 @@ export default function IslandGeneratorTab() {
             </button>
           </div>
 
-          <div className="rounded-xl overflow-hidden border border-zinc-800 bg-[#113264]">
+          <div className="rounded-xl overflow-hidden border border-zinc-800 bg-[#0E2A58]">
             <canvas
               ref={canvasRef}
               onPointerDown={handlePointerDown}
@@ -472,7 +472,6 @@ export default function IslandGeneratorTab() {
         </div>
       </section>
 
-      {/* PANEL KANAN: Kuas Isi Pulau (Pohon/Desa) & Kuas Medan */}
       <section className="lg:col-span-3 bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-4 h-fit">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
@@ -488,7 +487,6 @@ export default function IslandGeneratorTab() {
           </button>
         </div>
 
-        {/* 4 Kategori Kuas */}
         <div className="grid grid-cols-4 gap-1">
           {(
             [
@@ -516,7 +514,6 @@ export default function IslandGeneratorTab() {
           })}
         </div>
 
-        {/* KONTROL KATEGORI 1: ISI PULAU (POHON, PONDOK, API UNGGUN, DLL) */}
         {brushCat === 'prop' && (
           <div className="space-y-1.5">
             <button
@@ -558,7 +555,6 @@ export default function IslandGeneratorTab() {
           </div>
         )}
 
-        {/* KONTROL KATEGORI 2: MEDAN (LAUT, PASIR, RUMPUT, TEBING, SUNGAI) */}
         {brushCat === 'terrain' && (
           <div className="space-y-2">
             <div className="grid grid-cols-1 gap-1.5">
@@ -605,7 +601,6 @@ export default function IslandGeneratorTab() {
           </div>
         )}
 
-        {/* KONTROL KATEGORI 3: PIN LOKASI */}
         {brushCat === 'marker' && (
           <div className="space-y-1.5">
             {(
