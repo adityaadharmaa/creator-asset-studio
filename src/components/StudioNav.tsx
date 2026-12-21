@@ -15,9 +15,9 @@ const NAV_ITEMS = [
   {
     href: '/seratus-dunia',
     label: 'Seratus Dunia',
-    badge: 'Tahap 2',
+    badge: '16-Bit Pixel',
     icon: Grid,
-    ready: false,
+    ready: true,
   },
   {
     href: '/nalarupa-lab',
